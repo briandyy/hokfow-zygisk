@@ -16,7 +16,8 @@ jobs:
       - name: Build module
         run: |
           $ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android30-clang++ \
-            -shared -fPIC -O2 -I. -o arm64-v8a.so module.cpp -llog -ldl
+            -shared -fPIC -O2 -I. -o arm64-v8a.so module.cpp \
+            -static-libstdc++ -static-libgcc -llog -ldl
           ls -la arm64-v8a.so
       - name: Package
         run: |
