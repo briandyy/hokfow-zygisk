@@ -1,0 +1,32 @@
+name: build-zygisk
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch zygisk.hpp + Dobby
+        run: |
+          curl -sL -o zygisk.hpp https://raw.githubusercontent.com/topjohnwu/zygisk-module-sample/master/module/jni/zygisk.hpp
+          git clone --depth 1 https://github.com/jmpews/Dobby.git dobby
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: r26d
+          link-to-system: true
+      - name: Build
+        run: |
+          $ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang++ \
+            -shared -fPIC -O2 -I. -Idobby/include -o arm64-v8a.so module.cpp \
+            dobby/source/*.c dobby/source/**/*.c -llog -ldl || true
+          ls -la arm64-v8a.so
+      - name: Package
+        run: |
+          mkdir -p out/zygisk
+          cp module.prop out/
+          cp arm64-v8a.so out/zygisk/
+          cd out && zip -r ../hokfow-zygisk.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hokfow-zygisk
+          path: hokfow-zygisk.zip
