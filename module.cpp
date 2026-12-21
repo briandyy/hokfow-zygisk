@@ -3,12 +3,15 @@
 #include <string.h>
 #include <stdlib.h>
 #include <stdint.h>
+#include <thread>
+#include <chrono>
 #include <sys/mman.h>
 #include <unistd.h>
 #include <android/log.h>
 #include "zygisk.hpp"
 
 #define LOG(...) __android_log_print(ANDROID_LOG_INFO, "HOKFOW", __VA_ARGS__)
+#define PKG "com.levelinfinite.sgameGlobal"
 
 static void* find_base(const char* name) {
     FILE* f = fopen("/proc/self/maps", "r");
@@ -30,18 +33,30 @@ static bool patch(void* base, uintptr_t off, const uint8_t* code, size_t len) {
     return true;
 }
 
+static void worker() {
+    for (int i = 0; i < 240; i++) {
+        void* base = find_base("libGameCore.so");
+        if (base) {
+            LOG("libGameCore base=%p (try %d)", base, i);
+            const uint8_t code[8] = {0x20,0x00,0x80,0x52,0xC0,0x03,0x5F,0xD6};
+            bool a = patch(base, 0x2fc7280, code, 8);
+            bool b = patch(base, 0x2fc7f2c, code, 8);
+            LOG("patch visible=%d range=%d", a, b);
+            return;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    }
+    LOG("libGameCore not found after timeout");
+}
+
 class FowModule : public zygisk::ModuleBase {
 public:
     void onLoad(zygisk::Api* api, JNIEnv* env) override { this->api = api; }
     void postAppSpecialize(const zygisk::AppSpecializeArgs* args) override {
-        void* base = find_base("libGameCore.so");
-        if (!base) { LOG("libGameCore not found"); return; }
-        LOG("libGameCore base=%p", base);
-        // mov w0,#1 ; ret
-        const uint8_t code[8] = {0x20,0x00,0x80,0x52,0xC0,0x03,0x5F,0xD6};
-        bool a = patch(base, 0x2fc7280, code, 8);
-        bool b = patch(base, 0x2fc7f2c, code, 8);
-        LOG("patch visible=%d range=%d", a, b);
+        if (!args || !args->nice_name) return;
+        if (strcmp(args->nice_name, PKG) != 0) return;
+        LOG("target process: %s", args->nice_name);
+        std::thread(worker).detach();
     }
 private:
     zygisk::Api* api = nullptr;
