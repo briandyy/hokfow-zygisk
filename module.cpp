@@ -51,15 +51,23 @@ static void worker() {
 
 class FowModule : public zygisk::ModuleBase {
 public:
-    void onLoad(zygisk::Api* api, JNIEnv* env) override { this->api = api; }
+    void onLoad(zygisk::Api* api, JNIEnv* env) override {
+        this->api = api;
+        this->env = env;
+    }
     void postAppSpecialize(const zygisk::AppSpecializeArgs* args) override {
         if (!args || !args->nice_name) return;
-        if (strcmp(args->nice_name, PKG) != 0) return;
-        LOG("target process: %s", args->nice_name);
+        const char* name = env->GetStringUTFChars(args->nice_name, nullptr);
+        if (!name) return;
+        bool isTarget = strcmp(name, PKG) == 0;
+        if (isTarget) LOG("target process: %s", name);
+        env->ReleaseStringUTFChars(args->nice_name, name);
+        if (!isTarget) return;
         std::thread(worker).detach();
     }
 private:
     zygisk::Api* api = nullptr;
+    JNIEnv* env = nullptr;
 };
 
 REGISTER_ZYGISK_MODULE(FowModule)
